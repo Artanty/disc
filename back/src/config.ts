@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -9,8 +10,11 @@ let loaded = false;
 function loadDotenv(): void {
   if (loaded) return;
   loaded = true;
-  // anchored on back/, not the cwd — scripts and services start from anywhere
-  dotenv.config({ path: join(here, '..', '.env'), quiet: true });
+  // anchored on back/, not the cwd — scripts and services start from anywhere.
+  // compiled dist/src/ adds one more level, so fall back to the repo/slot root.
+  const candidates = [join(here, '..', '.env'), join(here, '..', '..', '.env')];
+  const envPath = candidates.find((p) => existsSync(p));
+  if (envPath) dotenv.config({ path: envPath, quiet: true });
 }
 
 export type Env = Record<string, string | undefined>;
