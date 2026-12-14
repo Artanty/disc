@@ -1,6 +1,6 @@
 {
   "name": "disc-back",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "disc back — multi-account cloud storage API (Google Drive via OAuth2, MySQL)",
   "private": true,
   "type": "module",
@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "tsx watch src/app.ts",
     "start": "tsx src/app.ts",
+    "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test --test-concurrency=1 \"tests/*.test.ts\"",
     "migrate": "tsx scripts/migrate.ts",
