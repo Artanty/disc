@@ -94,7 +94,7 @@ function clearTmpDir(dir: string): void {
   }
 }
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   const config = loadConfig();
   const pool = createDbPool(config.db, config.dbPoolSize);
   const ctx = createAppContext(config, pool);
