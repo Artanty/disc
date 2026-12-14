@@ -1,15 +1,38 @@
 {
+  "name": "disc-back",
+  "version": "2.0.0",
+  "description": "disc back — multi-account cloud storage API (Google Drive via OAuth2, MySQL)",
+  "private": true,
+  "type": "module",
+  "main": "src/app.ts",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "start": "node app.js"
+    "dev": "tsx watch src/app.ts",
+    "start": "tsx src/app.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test --test-concurrency=1 \"tests/*.test.ts\"",
+    "migrate": "tsx scripts/migrate.ts",
+    "migrate:status": "tsx scripts/migrate.ts --status",
+    "db:check": "tsx scripts/db-check.ts",
+    "key:create": "tsx scripts/create-api-key.ts"
   },
   "dependencies": {
-    "@google-cloud/local-auth": "^2.1.0",
-    "body-parser": "^1.20.2",
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.5",
-    "express": "^4.19.2",
-    "fs": "^0.0.1-security",
-    "googleapis": "^105.0.0",
-    "multer": "^1.4.5-lts.1"
+    "@googleapis/drive": "^28.0.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "google-auth-library": "^11.4.0",
+    "multer": "^2.5.0",
+    "mysql2": "^3.26.6"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.25",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
   }
 }
