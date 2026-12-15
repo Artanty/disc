@@ -162,7 +162,7 @@ export async function makeHarness(options: { prefix?: string; adminToken?: strin
   const env: Env = {
     ...process.env,
     PRJ_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
-    ADMIN_TOKEN: options.adminToken === undefined ? TEST_ADMIN_TOKEN : options.adminToken,
+    PRJ_ADMIN_TOKEN: options.adminToken === undefined ? TEST_ADMIN_TOKEN : options.adminToken,
     HST_API_PREFIX: options.prefix ?? '',
   };
   const config = loadConfig(env);

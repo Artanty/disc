@@ -39,7 +39,7 @@ test('config: PRJ_ row wins, unprefixed is the local fallback', () => {
 });
 
 test('config: port order is HST_PORT, then PORT, then 3021', () => {
-  const base = { PRJ_DB_HOST: 'h', PRJ_DB_DATABASE: 'd', PRJ_DB_USER: 'u', PRJ_DB_USERNAME: 'u', PRJ_ENCRYPTION_KEY: 'k' };
+  const base = { PRJ_DB_HOST: 'h', PRJ_DB_DATABASE: 'd', PRJ_DB_USERNAME: 'u', PRJ_ENCRYPTION_KEY: 'k' };
   assert.equal(loadConfig({ ...base, HST_PORT: '4000', PORT: '5000' }).port, 4000);
   assert.equal(loadConfig({ ...base, PORT: '5000' }).port, 5000);
   assert.equal(loadConfig(base).port, 3021);
