@@ -1,0 +1,10 @@
+# Authorization must survive the rewrite into the wsgi handler — Apache strips
+# it from CGI/WSGI (found live on seer: /mcp still 401 because Flask never saw
+# the header). CGIPassAuth (Apache 2.4) + the env passthrough cover both.
+CGIPassAuth On
+
+Options +ExecCGI
+AddHandler wsgi-script .wsgi
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(.*)$ /index.wsgi/$1 [QSA,PT,L,E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

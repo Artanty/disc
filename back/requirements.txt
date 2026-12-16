@@ -1,0 +1,6 @@
+# Py3.6-compatible (Timeweb VH host python runs the venv) — floor pins only,
+# never >=3.0-styled floors that the slot pip can't satisfy.
+flask>=2.0
+pymysql>=1.0
+python-dotenv>=0.20
+requests>=2.27
