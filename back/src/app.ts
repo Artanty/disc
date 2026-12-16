@@ -21,6 +21,7 @@ import { registerPageRoutes } from './routes/pages.js';
 
 
 
+
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
 
 export interface BuildOptions {

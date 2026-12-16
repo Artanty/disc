@@ -1,6 +1,6 @@
 {
   "name": "disc-back",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "disc back — multi-account cloud storage API (Google Drive via OAuth2, MySQL)",
   "private": true,
   "type": "module",
