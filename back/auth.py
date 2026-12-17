@@ -93,7 +93,11 @@ def forbid_unless_owner(file_host):
 
 # Route classification for the gate.
 _ADMIN_PREFIXES = ("/discs", "/api-keys", "/events")
-_OWN_AUTH_PATHS = ("/auth/google/start",)
+# feat routes are PUBLIC by contract (only env NAMES leak from /get-updates;
+# /openapi.json is unauthenticated) — they mount at boot after this gate, so
+# list their mounts explicitly (mirrors the Node pipeline where feat routes
+# sat before the auth middleware).
+_FEAT_PUBLIC_PATHS = ("/get-updates", "/openapi.json", "/openapi/validate")
 
 
 def gate():
@@ -108,6 +112,9 @@ def gate():
 
     # public pages
     if path in ("/", "/privacy") and method == "GET":
+        return None
+    # feat features (public by contract)
+    if path in _FEAT_PUBLIC_PATHS and method == "GET":
         return None
     # google connect: callback proves itself by state; start takes ?token= (admin)
     if path == "/auth/google/callback":
