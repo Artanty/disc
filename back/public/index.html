@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="index,follow">
 <title>disc — multi-account cloud storage API</title>
-<meta name="description" content="disc stores files across several connected Google Drive accounts and offers them as one HTTP API.">
+<meta name="description" content="disc is a file storage service. It stores files across several connected Google Drive accounts and offers them as one HTTP API.">
 <style>
   :root { color-scheme: light dark; }
   body { font-family: system-ui, sans-serif; line-height: 1.6; max-width: 44rem; margin: 3rem auto; padding: 0 1rem; }
@@ -19,19 +19,27 @@
 <body>
 <header>
   <h1>disc</h1>
-  <p class="lead">A file storage API that spreads files across several connected Google Drive accounts.</p>
+  <p class="lead">A file storage service that stores files across several connected Google Drive accounts
+  and offers them as one HTTP API.</p>
 </header>
 <main>
-  <h2>What disc does</h2>
-  <p>disc is a file storage service. It connects a number of Google Drive accounts, called discs, and offers them
-  as one HTTP API. Applications that use disc upload, list, download and delete files with an API key. Each file is
-  kept in a folder named <code>DISC</code> on one of the connected accounts.</p>
+  <h2>About disc and its purpose</h2>
+  <p><strong>disc is a file storage service.</strong> The purpose of the disc application is to store,
+  list, retrieve and delete files on behalf of the applications and users that use its API. disc connects
+  a number of Google Drive accounts — each connected account is called a <em>disc</em> — and spreads the
+  files it stores across them, keeping every file in a folder named <code>DISC</code> inside the account's
+  Google Drive.</p>
+  <p>disc does not analyze, index, publish or generate content from the files it stores. Files sent to
+  disc are kept as-is, at the request of the application that stored them, and are returned or deleted on
+  that application's request. disc never modifies the contents of a stored file and never uses file
+  contents for any other purpose than storing and returning them.</p>
   <ul>
     <li><strong>Uploading.</strong> A file sent to the API is stored in the <code>DISC</code> folder of a connected
     account: the one the application names, or else the active account with the most free space.</li>
     <li><strong>Listing and downloading.</strong> An application sees the files it stored and the files marked
     public. Files marked public can be downloaded by anyone who has the link.</li>
-    <li><strong>Deleting.</strong> A file is removed from the storage account.</li>
+    <li><strong>Deleting.</strong> A file is removed from the storage account at the request of the application
+    that stored it.</li>
   </ul>
 
   <h2>Connecting a Google account</h2>
@@ -46,9 +54,10 @@
   file goes. With these permissions it cannot see the rest of the Drive. What disc stores, and how long it keeps
   it, is described in the <a href="{{base}}/privacy">privacy policy</a>.</p>
 
-  <h2>Contact</h2>
-  <p>Questions about this service or about the data it holds:
-  <a href="mailto:akilfarmer46@gmail.com">akilfarmer46@gmail.com</a>.</p>
+  <h2>Who operates this service</h2>
+  <p>This instance of disc is operated by its owner, reachable at
+  <a href="mailto:akilfarmer46@gmail.com">akilfarmer46@gmail.com</a>. It is not affiliated with Google.
+  Questions about this service or about the data it holds go to the same address.</p>
 </main>
 <footer>
   <a href="{{base}}/privacy">Privacy policy</a>
