@@ -110,11 +110,16 @@ def gate():
     if method == "OPTIONS":
         return None  # CORS preflight
 
+    # HEAD rides the same rules as GET (Google's verification crawler sends
+    # HEAD; a 401 there reads as "behind a login page" and fails branding
+    # review — found live 2026-12-19).
+    read = method in ("GET", "HEAD")
+
     # public pages
-    if path in ("/", "/privacy") and method == "GET":
+    if path in ("/", "/privacy") and read:
         return None
     # feat features (public by contract)
-    if path in _FEAT_PUBLIC_PATHS and method == "GET":
+    if path in _FEAT_PUBLIC_PATHS and read:
         return None
     # google connect: callback proves itself by state; start takes ?token= (admin)
     if path == "/auth/google/callback":
@@ -125,14 +130,14 @@ def gate():
     # public download: a PUBLIC file needs no auth; a private one falls into
     # the key gate below (handled inside the route itself, which re-checks).
     m = re.match(r"^/files/[^/]+/download$", path)
-    if m and method == "GET":
+    if m and read:
         return None  # the route decides: public -> stream, private -> auth
     # admin routes (own auth) — except the GET disc views, which an API key
     # may also reach (Node: registerDiscRoutes behind requireApiKey)
     for p in _ADMIN_PREFIXES:
         if not (path == p or path.startswith(p + "/")):
             continue
-        read_view = (method == "GET" and p == "/discs")
+        read_view = (read and p == "/discs")
         if not read_view:
             require_admin()
             return None
