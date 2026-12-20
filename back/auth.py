@@ -99,11 +99,21 @@ _ADMIN_PREFIXES = ("/discs", "/api-keys", "/events")
 # sat before the auth middleware).
 _FEAT_PUBLIC_PATHS = ("/get-updates", "/openapi.json", "/openapi/validate")
 
+# TEMPORARY (2026-12-20): gate fully OFF for the Google branding verification
+# attempt — every attempt so far failed on crawler-facing 401s; remove every
+# variable from the equation. RESTORE after verification passes: set to False
+# and deploy. Private-file re-checks inside the routes remain active (they
+# don't run for anonymous users — downloads of private files will 401 via the
+# route's own check).
+_GATE_OFF = True
+
 
 def gate():
     """One before_request hook classifying every request the Node pipeline did
     by position. Runs for feat routes too — they are public by contract and
     listed here explicitly."""
+    if _GATE_OFF:
+        return None
     path = flask.request.path
     method = flask.request.method
 

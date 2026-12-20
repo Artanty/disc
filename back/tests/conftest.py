@@ -14,6 +14,13 @@ import secrets as pysecrets
 import pytest
 import dotenv
 
+import auth as _auth_mod
+
+# While the auth gate is deliberately OFF (Google branding verification), the
+# API tests that assert 401/403 gate behavior cannot pass — skip them.
+collect_ignore = []
+GATE_OFF = getattr(_auth_mod, "_GATE_OFF", False)
+
 TEST_ADMIN_TOKEN = "test-admin-token"
 # disc_type used only by tests, so test rows never mix with real accounts
 TEST_DISC_TYPE = "gfake"

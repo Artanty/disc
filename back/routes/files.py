@@ -110,6 +110,12 @@ def register(app):
 
     @app.post("/files", endpoint="files_upload")
     def files_upload():
+        # TEMPORARY (auth gate off for verification): refuse anonymous
+        # uploads BEFORE looking at the body — key check first, like the gate did.
+        api_key = getattr(g(), "apiKey", None)
+        if api_key is None:
+            raise HttpError(401, "api_key_required",
+                            "Send an API key in the X-API-Key header.")
         if "file" not in flask.request.files:
             raise HttpError(400, "file_required",
                             "Send the file as the multipart field 'file'.")
@@ -124,7 +130,6 @@ def register(app):
         form = flask.request.form
         visibility = optional_enum(form, "visibility", VISIBILITIES) or "private"
         path = normalize_path(form.get("path"))
-        api_key = g().apiKey
 
         chosen_raw = form.get("discId")
         disc_id = None
@@ -197,14 +202,19 @@ def register(app):
         offset = max(query_int(flask.request.args, "offset") or 0, 0)
         requested_path = query_string(flask.request.args, "path")
         disc_filter = query_int(flask.request.args, "discId")
+        # TEMPORARY (auth gate off for verification): with no key context,
+        # list across hosts only for an admin, else list PUBLIC files.
+        api_key = getattr(g(), "apiKey", None)
         rows, total = store_files.list_files({
             "discId": disc_filter,
             "host": query_string(flask.request.args, "host")
-                    if is_admin_request(flask.request) else g().apiKey["host"],
+                    if is_admin_request(flask.request)
+                    else (api_key["host"] if api_key else None),
+            "visibility": "public" if api_key is None
+                          else optional_enum(flask.request.args, "visibility", VISIBILITIES),
             "path": None if requested_path is None else normalize_path(requested_path),
             "recursive": flask.request.args.get("recursive") in ("1", "true"),
             "status": optional_enum(flask.request.args, "status", STATUSES),
-            "visibility": optional_enum(flask.request.args, "visibility", VISIBILITIES),
             "limit": limit,
             "offset": offset,
         })
