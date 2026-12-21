@@ -64,6 +64,16 @@ def _join(folder_path, filename):
     return base + "/" + filename.lstrip("/")
 
 
+def _body_chunks(body, chunk=65536):
+    """requests won't stream an arbitrary read()-able in `data=` on every
+    pinned version — hand it a generator instead (hashing still rides read)."""
+    while True:
+        piece = body.read(chunk)
+        if not piece:
+            break
+        yield piece
+
+
 class YandexDiskProvider(StorageProvider):
     def __init__(self, client_id=None, client_secret=None):
         self.client_id = client_id if client_id is not None else config.YANDEX_CLIENT_ID
@@ -193,7 +203,9 @@ class YandexDiskProvider(StorageProvider):
             path = _join(upload_input.folder_id, upload_input.filename)
             href = self._href(disc, API + "/resources/upload",
                               {"path": path, "overwrite": "true"}, "upload")
-            r = requests.put(href, data=upload_input.body, timeout=_TIMEOUT)
+            headers = {"Content-Length": str(int(upload_input.size_bytes or 0))}
+            r = requests.put(href, data=_body_chunks(upload_input.body),
+                             headers=headers, timeout=_TIMEOUT)
             if r.status_code not in (200, 201, 202, 204):
                 raise _HttpRespError(r)
             return UploadResult(path, upload_input.size_bytes, upload_input.mime_type)
