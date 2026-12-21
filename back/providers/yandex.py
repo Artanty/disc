@@ -203,9 +203,10 @@ class YandexDiskProvider(StorageProvider):
             path = _join(upload_input.folder_id, upload_input.filename)
             href = self._href(disc, API + "/resources/upload",
                               {"path": path, "overwrite": "true"}, "upload")
-            headers = {"Content-Length": str(int(upload_input.size_bytes or 0))}
+            # chunked transfer — a manual Content-Length on top of it gets a
+            # 400 from Yandex's nginx (found live)
             r = requests.put(href, data=_body_chunks(upload_input.body),
-                             headers=headers, timeout=_TIMEOUT)
+                             timeout=_TIMEOUT)
             if r.status_code not in (200, 201, 202, 204):
                 raise _HttpRespError(r)
             return UploadResult(path, upload_input.size_bytes, upload_input.mime_type)
