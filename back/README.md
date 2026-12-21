@@ -27,10 +27,15 @@ crypto.py         AES-256-GCM seal/open, Node-compatible (v1.<iv>.<tag>.<b64url>
 auth.py           ONE before_request gate replacing the Node middleware order
 prefix.py         HST_API_PREFIX middleware (no-op on VH — .htaccess strips it)
 migrate.py        numbered-SQL migrations (GET_LOCK + schema_migrations)
-providers/        google.py (requests, Drive v3 REST), registry.py, types.py, errors.py
-routes/           pages, google_auth, admin (api_keys/discs/events), files
-services/         discs.py (sync/pick), files.py (pick_disc, hashing, json)
+providers/        google.py, yandex.py (device-code OAuth, refresh-rotation persisted),
+                  capabilities.py (region/size/cost), registry.py, types.py, errors.py
+routes/           pages, google_auth, yandex_auth, transfers (replicate/move/drain/tick),
+                  admin (api_keys/discs/events), files
+services/         router.py (StorageRouter: placement + replica read chain),
+                  placement.py (priority_free/round_robin/prefer_region/spread),
+                  discs.py, files.py
 store_*.py        SQL per table — sealed fields sealed against their row id
+worker.py         transfer saga drainer (python worker.py --once | --interval N)
 features/loader.py  vendored feat py loader (re-vendor, don't edit)
 index.wsgi        Passenger entry (logging first, venv site-packages)
 .htaccess         CGIPassAuth + rewrite into /index.wsgi
