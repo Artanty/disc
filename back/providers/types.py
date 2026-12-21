@@ -13,6 +13,10 @@ class DiscRef(object):
         self.auth_type = auth_type
         self.creds = creds
         self.root_folder_id = root_folder_id
+        # optional: providers whose OAuth rotates the refresh token (Yandex)
+        # call this with the NEW refresh token; the services layer wires it to
+        # a sealed DB update. Providers never touch the database themselves.
+        self.on_refresh_rotated = None
 
 
 class InspectResult(object):
@@ -48,6 +52,16 @@ class OpenedFile(object):
 
 class StorageProvider(object):
     """One storage backend (Google Drive, later yandex/dropbox/s3)."""
+
+    def capabilities(self):
+        from providers.capabilities import DEFAULT
+        return DEFAULT
+
+    def is_configured(self):
+        """False when required env rows are missing (e.g. Yandex without
+        PRJ_YANDEX_CLIENT_ID) — the router then skips this provider's discs."""
+        return True
+
     def inspect(self, disc):
         raise NotImplementedError
 

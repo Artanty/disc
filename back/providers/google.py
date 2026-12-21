@@ -93,6 +93,11 @@ class GoogleDriveProvider(StorageProvider):
         self.client_secret = (client_secret if client_secret is not None
                                else config.GOOGLE_CLIENT_SECRET)
 
+    def capabilities(self):
+        from providers.capabilities import Capabilities
+        return Capabilities(max_file_bytes=None, stream_read=True,
+                            region="global", cost_tier=1, supports_multipart=True)
+
     # -- auth -------------------------------------------------------------
 
     def _require_oauth_client(self):

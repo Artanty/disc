@@ -14,6 +14,13 @@ import secrets as pysecrets
 import pytest
 import dotenv
 
+# BEFORE importing auth/config: those capture os.environ at import, and this
+# module (and test_api's module-level `__import__("auth")`) import them at
+# collection time — without this the harness fixture would see DB_CONFIGURED
+# False and skip everything.
+dotenv.load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, ".env"))
+
 import auth as _auth_mod
 
 # While the auth gate is deliberately OFF (Google branding verification), the
@@ -24,16 +31,22 @@ GATE_OFF = getattr(_auth_mod, "_GATE_OFF", False)
 TEST_ADMIN_TOKEN = "test-admin-token"
 # disc_type used only by tests, so test rows never mix with real accounts
 TEST_DISC_TYPE = "gfake"
+# a second fake (its own in-memory store) so replica/transfer tests have a
+# genuinely separate destination
+TEST_DISC_TYPE2 = "gfake2"
 
 
 def _purge_test_rows(db):
-    discs = db.query("SELECT id FROM discs WHERE disc_type = %s "
-                     "OR acc_email LIKE '%%@test.invalid'", (TEST_DISC_TYPE,))
+    types = (TEST_DISC_TYPE, TEST_DISC_TYPE2)
+    placeholders = ",".join(["%s"] * len(types))
+    discs = db.query("SELECT id FROM discs WHERE disc_type IN (" + placeholders + ") "
+                     "OR acc_email LIKE '%%@test.invalid'", types)
     for row in discs:
         db.execute("DELETE FROM disc_events WHERE disc_id = %s", (row["id"],))
+        # replicas + transfer_jobs cascade on files
         db.execute("DELETE FROM files WHERE disc_id = %s", (row["id"],))
-    db.execute("DELETE FROM discs WHERE disc_type = %s OR acc_email LIKE '%%@test.invalid'",
-               (TEST_DISC_TYPE,))
+    db.execute("DELETE FROM discs WHERE disc_type IN (" + placeholders + ") "
+               "OR acc_email LIKE '%%@test.invalid'", types)
     db.execute("DELETE FROM api_keys WHERE name LIKE 'test-%%'")
     db.execute("DELETE FROM disc_events WHERE message LIKE '%%@test.invalid'")
 
@@ -62,9 +75,18 @@ def harness(monkeypatch):
     monkeypatch.setattr(config, "GOOGLE_CLIENT_SECRET", "test-secret")
 
     fake = FakeProvider()
+    fake2 = FakeProvider()
     fake_oauth = FakeOauth()
     app_mod.registry.register(TEST_DISC_TYPE, fake)
+    app_mod.registry.register(TEST_DISC_TYPE2, fake2)
     app_mod.registry.register("google", fake)
+    # real-provider discs in the dev DB (e.g. the live yandex row) must not
+    # become upload candidates: their creds are sealed with the real key, not
+    # the throwaway one, and routing to them would hit the network
+    real_types = [t for t in app_mod.registry.disc_types()
+                  if t not in (TEST_DISC_TYPE, TEST_DISC_TYPE2, "google")]
+    for t in real_types:
+        app_mod.registry.unregister(t)
     monkeypatch.setattr(google_oauth_mod, "build_auth_url",
                         lambda state: "http://consent.test/authorize?state=" + state)
     monkeypatch.setattr(google_oauth_mod, "exchange_code", fake_oauth.exchange_code)
@@ -78,6 +100,7 @@ def harness(monkeypatch):
     h.app = app_mod.app
     h.client = client
     h.provider = fake
+    h.provider2 = fake2
     h.oauth = fake_oauth
     h.db = db
     h.admin = TEST_ADMIN_TOKEN
@@ -169,6 +192,14 @@ class FakeProvider(object):
 
     def disconnect(self, disc):
         self.disconnected.append(self._account(disc))
+
+    def capabilities(self):
+        from providers.capabilities import Capabilities
+        return Capabilities(max_file_bytes=None, stream_read=True,
+                            region="global", cost_tier=1)
+
+    def is_configured(self):
+        return True
 
 
 class FakeOauth(object):

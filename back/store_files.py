@@ -85,6 +85,12 @@ def soft_delete_file(id):
     db.execute("UPDATE files SET status = 'deleted', deleted_at = NOW() WHERE id = %s", (id,))
 
 
+def set_file_primary(file_id, disc_id, remote_file_id):
+    """Repoint the home pointer after a move/rebalance transfer."""
+    db.execute("UPDATE files SET disc_id = %s, remote_file_id = %s, updated_at = NOW() "
+               "WHERE id = %s", (disc_id, remote_file_id, file_id))
+
+
 def count_live_files(disc_id):
     rows = db.query("SELECT COUNT(*) AS n FROM files WHERE disc_id = %s AND status <> 'deleted'",
                     (disc_id,))

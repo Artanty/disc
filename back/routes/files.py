@@ -11,12 +11,14 @@ import config
 import store_discs
 import store_events
 import store_files
+import store_replicas
 from auth import forbid_unless_owner, is_admin_request, g
 from errors import HttpError
 from http_utils import content_disposition, normalize_path, optional_enum, query_string
 from routes.http_helpers import query_int
 from services import discs as disc_services
 from services import files as file_services
+from services import router as router_mod
 from providers import registry
 
 DEFAULT_LIMIT = 50
@@ -48,38 +50,47 @@ def _is_inline_type(mime):
 
 
 def _send_stored(file_row):
-    """Stream a stored file from its provider straight to the client —
-    nothing is written to disk here."""
-    disc = disc_services.get_disc_or_throw(file_row["disc_id"])
-    try:
-        provider = registry.provider_for(disc["disc_type"])
-        opened = provider.open_read(disc_services.disc_ref_of(disc),
-                                    file_row["remote_file_id"])
-        mime = opened.mime_type or file_row["mime_type"] or "application/octet-stream"
-        inline = (flask.request.args.get("inline") in ("1", "true")) \
-            and _is_inline_type(mime)
-        size = opened.size_bytes if opened.size_bytes is not None \
-            else int(file_row["size_bytes"] or 0)
+    """Stream a stored file from a healthy replica straight to the client —
+    nothing is written to disk here. Replicas are tried best-first; a failed
+    one is marked stale and the next answers."""
+    from services import router as router_mod
+    failures = []
+    for disc, provider, disc_ref, remote_file_id in \
+            router_mod.router.resolve_readers(file_row):
+        try:
+            opened = provider.open_read(disc_ref, remote_file_id)
+            mime = opened.mime_type or file_row["mime_type"] or "application/octet-stream"
+            inline = (flask.request.args.get("inline") in ("1", "true")) \
+                and _is_inline_type(mime)
+            size = opened.size_bytes if opened.size_bytes is not None \
+                else int(file_row["size_bytes"] or 0)
 
-        headers = {
-            "Content-Type": mime,
-            "X-Content-Type-Options": "nosniff",
-            "Content-Disposition": content_disposition(
-                "inline" if inline else "attachment", file_row["filename"]),
-            "Cache-Control": "public, max-age=3600"
-                             if file_row["visibility"] == "public" else "private, no-store",
-        }
-        if size > 0:
-            headers["Content-Length"] = str(size)
+            headers = {
+                "Content-Type": mime,
+                "X-Content-Type-Options": "nosniff",
+                "Content-Disposition": content_disposition(
+                    "inline" if inline else "attachment", file_row["filename"]),
+                "Cache-Control": "public, max-age=3600"
+                                 if file_row["visibility"] == "public" else "private, no-store",
+            }
+            if size > 0:
+                headers["Content-Length"] = str(size)
 
-        resp = flask.Response(_stream_response(opened.stream),
-                              status=200, headers=headers)
-        store_events.log_event("download", True, disc_id=disc["id"],
-                               file_id=file_row["id"], message=file_row["filename"])
-        return resp
-    except Exception as err:  # noqa: BLE001
-        disc_services.note_provider_failure(disc["id"], err)
-        raise
+            resp = flask.Response(_stream_response(opened.stream),
+                                  status=200, headers=headers)
+            store_events.log_event("download", True, disc_id=disc["id"],
+                                   file_id=file_row["id"], message=file_row["filename"])
+            return resp
+        except Exception as err:  # noqa: BLE001
+            failures.append(err)
+            disc_services.note_provider_failure(disc["id"], err)
+            for replica in store_replicas.replicas_for_file(
+                    file_row["id"], state="active"):
+                if replica["disc_id"] == disc["id"]:
+                    store_replicas.set_replica_state(replica["id"], "stale",
+                                                     checked=True)
+    raise failures[0] if failures else HttpError(
+        404, "file_not_readable", "No readable copy of the file is left.")
 
 
 def _stream_response(stream):
@@ -113,6 +124,10 @@ def register(app):
         # TEMPORARY (auth gate off for verification): refuse anonymous
         # uploads BEFORE looking at the body — key check first, like the gate did.
         api_key = getattr(g(), "apiKey", None)
+        if api_key is None and (flask.request.headers.get("X-API-Key") or "").strip():
+            from auth import find_active_key
+            api_key = find_active_key(
+                (flask.request.headers.get("X-API-Key") or "").strip())
         if api_key is None:
             raise HttpError(401, "api_key_required",
                             "Send an API key in the X-API-Key header.")
@@ -132,7 +147,7 @@ def register(app):
         path = normalize_path(form.get("path"))
 
         chosen_raw = form.get("discId")
-        disc_id = None
+        chosen = None
         if chosen_raw:
             try:
                 chosen = int(chosen_raw)
@@ -141,9 +156,7 @@ def register(app):
             except ValueError:
                 raise HttpError(400, "invalid_request",
                                 "Field discId must be a positive integer.")
-            disc = disc_services.get_disc_or_throw(chosen)
-        else:
-            disc = file_services.pick_disc(list(registry._providers.keys()), size)
+        disc = router_mod.router.pick_for_upload(size, prefer_disc_id=chosen)
         if not disc:
             raise HttpError(507, "no_disc_available",
                             "No active storage account has room for this file.")
@@ -183,6 +196,12 @@ def register(app):
                 "sha256": hasher.digest_hex(),
                 "visibility": visibility,
             })
+            # the first replica: the file's home pointer, tracked like any other
+            store_replicas.insert_replica(
+                file_id=row["id"], disc_id=disc["id"],
+                remote_file_id=stored.remote_file_id,
+                size_bytes=int(row["size_bytes"] or 0),
+                sha256=row["sha256"], state="active")
         except Exception:  # noqa: BLE001
             # the provider now holds bytes nobody tracks — take them back
             try:
@@ -237,15 +256,22 @@ def register(app):
     def files_delete(public_id):
         file_row = file_services.get_file_or_throw(public_id)
         forbid_unless_owner(file_row["host"])
-        disc = disc_services.get_disc_or_throw(file_row["disc_id"])
-        try:
-            provider = registry.provider_for(disc["disc_type"])
-            provider.remove(disc_services.disc_ref_of(disc), file_row["remote_file_id"])
-        except Exception as err:  # noqa: BLE001
-            disc_services.note_provider_failure(disc["id"], err)
-            raise
+        # every tracked copy goes: replicas plus the home pointer
+        targets = {(r["disc_id"], r["remote_file_id"])
+                   for r in store_replicas.replicas_for_file(file_row["id"])}
+        targets.add((file_row["disc_id"], file_row["remote_file_id"]))
+        for disc_id, remote_file_id in targets:
+            disc = disc_services.get_disc_or_throw(disc_id)
+            try:
+                provider = registry.provider_for(disc["disc_type"])
+                provider.remove(disc_services.disc_ref_of(disc), remote_file_id)
+            except Exception as err:  # noqa: BLE001
+                disc_services.note_provider_failure(disc["id"], err)
+                raise
+            store_discs.bump_disc_used_bytes(disc_id, -int(file_row["size_bytes"] or 0))
+        for replica in store_replicas.replicas_for_file(file_row["id"]):
+            store_replicas.delete_replica(replica["id"])
         store_files.soft_delete_file(file_row["id"])
-        store_discs.bump_disc_used_bytes(disc["id"], -int(file_row["size_bytes"] or 0))
-        store_events.log_event("delete", True, disc_id=disc["id"], file_id=file_row["id"],
-                               message=file_row["filename"])
+        store_events.log_event("delete", True, disc_id=file_row["disc_id"],
+                               file_id=file_row["id"], message=file_row["filename"])
         return flask.jsonify({"deleted": True, "publicId": file_row["public_id"]})

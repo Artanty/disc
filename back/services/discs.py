@@ -24,8 +24,20 @@ def disc_ref_of(row):
 
 def registry_provider_ref(row):
     from providers.types import DiscRef
-    return DiscRef(row["id"], row["disc_type"], row["auth_type"],
-                    store_discs.decrypt_creds(row), row["root_folder_id"])
+    disc_ref = DiscRef(row["id"], row["disc_type"], row["auth_type"],
+                       store_discs.decrypt_creds(row), row["root_folder_id"])
+
+    def _persist_rotated_refresh(new_refresh_token):
+        """Yandex rotates refresh tokens — seal the replacement immediately or
+        the disc's creds die with the process."""
+        if row["auth_type"] != "oauth2":
+            return
+        store_discs.update_disc(row["id"], {
+            "creds": {"kind": "oauth2", "refreshToken": new_refresh_token}})
+
+    if row["disc_type"] == "yandex":
+        disc_ref.on_refresh_rotated = _persist_rotated_refresh
+    return disc_ref
 
 
 def get_disc_or_throw(id):
@@ -58,7 +70,9 @@ def sync_disc(row):
     try:
         info = provider.inspect(disc)
         if not row["root_folder_id"] and row["auth_type"] == "oauth2":
-            disc.root_folder_id = provider.ensure_folder(disc, config.GOOGLE_ROOT_FOLDER_NAME)
+            folder_name = config.YANDEX_ROOT_FOLDER_NAME if row["disc_type"] == "yandex" \
+                else config.GOOGLE_ROOT_FOLDER_NAME
+            disc.root_folder_id = provider.ensure_folder(disc, folder_name)
         keep_status = "CASE WHEN status = 'disabled' THEN 'disabled' ELSE 'active' END"
         set_quota = ("quota_total_bytes = %s, quota_used_bytes = COALESCE(%s, quota_used_bytes), "
                      "root_folder_id = %s, last_error = NULL, last_synced_at = NOW()")

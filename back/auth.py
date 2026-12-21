@@ -92,7 +92,7 @@ def forbid_unless_owner(file_host):
 
 
 # Route classification for the gate.
-_ADMIN_PREFIXES = ("/discs", "/api-keys", "/events")
+_ADMIN_PREFIXES = ("/discs", "/api-keys", "/events", "/transfers")
 # feat routes are PUBLIC by contract (only env NAMES leak from /get-updates;
 # /openapi.json is unauthenticated) — they mount at boot after this gate, so
 # list their mounts explicitly (mirrors the Node pipeline where feat routes
@@ -137,11 +137,21 @@ def gate():
     if path == "/auth/google/start":
         require_admin(allow_query=True)
         return None
+    # yandex connect: device-code flow — start shows the code, poll finishes
+    # the connect (no redirect callback to trust)
+    if path in ("/auth/yandex/start", "/auth/yandex/poll"):
+        require_admin(allow_query=True)
+        return None
     # public download: a PUBLIC file needs no auth; a private one falls into
     # the key gate below (handled inside the route itself, which re-checks).
     m = re.match(r"^/files/[^/]+/download$", path)
     if m and read:
         return None  # the route decides: public -> stream, private -> auth
+    # transfer admin actions on files (replicate/move/replicas) — own auth
+    m = re.match(r"^/files/[^/]+/(replicate|move|replicas)$", path)
+    if m and (read or method == "POST"):
+        require_admin()
+        return None
     # admin routes (own auth) — except the GET disc views, which an API key
     # may also reach (Node: registerDiscRoutes behind requireApiKey)
     for p in _ADMIN_PREFIXES:

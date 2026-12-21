@@ -7,6 +7,10 @@ def register(disc_type, provider):
     _providers[disc_type] = provider
 
 
+def unregister(disc_type):
+    return _providers.pop(disc_type, None)
+
+
 def provider_for(disc_type):
     provider = _providers.get(disc_type)
     if provider is None:
@@ -16,6 +20,12 @@ def provider_for(disc_type):
     return provider
 
 
+def disc_types():
+    return list(_providers.keys())
+
+
 def register_defaults():
     from providers.google import GoogleDriveProvider
     register("google", GoogleDriveProvider())
+    from providers.yandex import YandexDiskProvider
+    register("yandex", YandexDiskProvider())

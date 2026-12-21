@@ -41,12 +41,16 @@ def cors(resp):
 # anchors become the before_request classification in auth.py.
 from routes.pages import register as register_pages  # noqa: E402
 from routes.google_auth import register as register_google_auth  # noqa: E402
+from routes.yandex_auth import register as register_yandex_auth  # noqa: E402
 from routes.admin import register as register_admin  # noqa: E402  (discs+api_keys+events)
+from routes.transfers import register as register_transfers  # noqa: E402
 from routes.files import register as register_files  # noqa: E402
 
 register_pages(app)
 register_google_auth(app)
+register_yandex_auth(app)
 register_admin(app)  # own auth (X-Admin-Token) — must precede the api-key gate
+register_transfers(app)  # transfer admin actions (own auth, same position)
 register_files(app)
 
 # providers (google only for now; a new backend plugs in by registering)
