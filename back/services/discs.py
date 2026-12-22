@@ -35,7 +35,7 @@ def registry_provider_ref(row):
         store_discs.update_disc(row["id"], {
             "creds": {"kind": "oauth2", "refreshToken": new_refresh_token}})
 
-    if row["disc_type"] == "yandex":
+    if row["disc_type"] in ("yandex", "mailru"):
         disc_ref.on_refresh_rotated = _persist_rotated_refresh
     return disc_ref
 

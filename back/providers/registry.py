@@ -29,3 +29,5 @@ def register_defaults():
     register("google", GoogleDriveProvider())
     from providers.yandex import YandexDiskProvider
     register("yandex", YandexDiskProvider())
+    from providers.mailru import MailruCloudProvider
+    register("mailru", MailruCloudProvider())
