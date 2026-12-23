@@ -21,3 +21,7 @@ def register(app):
     @app.get("/privacy")
     def privacy():
         return flask.Response(_page("privacy.html"), mimetype="text/html")
+
+    @app.get("/terms")
+    def terms():
+        return flask.Response(_page("terms.html"), mimetype="text/html")
