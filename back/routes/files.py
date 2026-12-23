@@ -93,6 +93,29 @@ def _send_stored(file_row):
         404, "file_not_readable", "No readable copy of the file is left.")
 
 
+class _ResponseReader(object):
+    """File-like adapter over a streamed requests response so HashingSink /
+    providers can pull bytes straight off the network."""
+
+    def __init__(self, resp, chunk_size=64 * 1024):
+        self._chunks = resp.iter_content(chunk_size=chunk_size)
+        self._buf = b""
+        self.bytes_read = 0
+
+    def read(self, size=-1):
+        while size < 0 or len(self._buf) < size:
+            try:
+                self._buf += next(self._chunks)
+            except StopIteration:
+                break
+        if size < 0:
+            out, self._buf = self._buf, b""
+        else:
+            out, self._buf = self._buf[:size], self._buf[size:]
+        self.bytes_read += len(out)
+        return out
+
+
 def _stream_response(stream):
     """Iterate a streamed requests Response in chunks."""
     try:
@@ -204,6 +227,121 @@ def register(app):
                 sha256=row["sha256"], state="active")
         except Exception:  # noqa: BLE001
             # the provider now holds bytes nobody tracks — take them back
+            try:
+                provider.remove(disc_ref, stored.remote_file_id)
+            except Exception:  # noqa: BLE001
+                pass
+            raise
+        store_discs.bump_disc_used_bytes(disc["id"], int(row["size_bytes"]))
+        store_events.log_event("upload", True, disc_id=disc["id"], file_id=row["id"],
+                               api_key_id=api_key["id"], message=row["filename"])
+        return flask.jsonify({"file": file_services.file_json(row, config.API_PREFIX)}), 201
+
+    @app.post("/files/by-url", endpoint="files_upload_by_url")
+    def files_upload_by_url():
+        """Fetch a URL server-side and store it — how dragged links/images
+        reach disc (the browser can't read most cross-origin URLs itself).
+        Same contract as the multipart upload, minus the file field."""
+        api_key = getattr(g(), "apiKey", None)
+        if api_key is None and (flask.request.headers.get("X-API-Key") or "").strip():
+            from auth import find_active_key
+            api_key = find_active_key(
+                (flask.request.headers.get("X-API-Key") or "").strip())
+        if api_key is None:
+            raise HttpError(401, "api_key_required",
+                            "Send an API key in the X-API-Key header.")
+        body = flask.request.get_json(silent=True) or {}
+        url = (body.get("url") or "").strip()
+        if not url.startswith(("http://", "https://")):
+            raise HttpError(400, "invalid_url", "Field url must be an http(s) URL.")
+        visibility = body.get("visibility") or "private"
+        if visibility not in VISIBILITIES:
+            raise HttpError(400, "invalid_request", "Field visibility must be private or public.")
+        path = normalize_path(body.get("path"))
+        chosen = body.get("discId")
+        if chosen is not None and (not isinstance(chosen, int) or chosen <= 0):
+            raise HttpError(400, "invalid_request",
+                            "Field discId must be a positive integer.")
+
+        import re
+        import requests as requests_mod
+        try:
+            resp = requests_mod.get(url, stream=True, timeout=(10, 30),
+                                    headers={"User-Agent": "disc-fetch/1.0"})
+            resp.raise_for_status()
+        except requests_mod.RequestException as err:
+            raise HttpError(502, "fetch_failed", "Could not fetch the URL: %s" % err)
+
+        size = None
+        length_hdr = resp.headers.get("Content-Length")
+        if length_hdr and length_hdr.isdigit():
+            size = int(length_hdr)
+            if size > config.UPLOAD_MAX_BYTES:
+                raise HttpError(413, "payload_too_large",
+                                "File exceeds the upload size limit.")
+        mime = (resp.headers.get("Content-Type") or "").split(";")[0].strip() \
+            or "application/octet-stream"
+
+        disposition = resp.headers.get("Content-Disposition") or ""
+        match = re.search(r"filename\*?=(?:UTF-8''|\"?)([^\";]+)", disposition,
+                          flags=re.IGNORECASE)
+        if match:
+            from urllib.parse import unquote
+            filename = unquote(match.group(1).strip('"'))
+        else:
+            from urllib.parse import urlparse
+            parsed = urlparse(url)
+            filename = os.path.basename(parsed.path) or parsed.netloc
+        filename = file_services.sanitize_filename(filename)
+
+        # the stream never lands on our disk: router picks a disc for the
+        # advertised size (unknown -> 0, the quota check just degrades) and
+        # the HashingSink hashes bytes on their way to the provider
+        disc = router_mod.router.pick_for_upload(size or 0, prefer_disc_id=chosen)
+        if not disc:
+            resp.close()
+            raise HttpError(507, "no_disc_available",
+                            "No active storage account has room for this file.")
+        if disc["status"] == "disabled":
+            resp.close()
+            raise HttpError(409, "disc_disabled",
+                            "Disc #%d is disabled." % disc["id"])
+
+        provider = registry.provider_for(disc["disc_type"])
+        disc_ref = disc_services.disc_ref_of(disc)
+        reader = _ResponseReader(resp)
+        hasher = file_services.HashingSink(reader)
+        try:
+            from providers.types import UploadInput
+            stored = provider.upload(disc_ref, UploadInput(
+                folder_id=disc["root_folder_id"],
+                filename=filename, mime_type=mime,
+                body=hasher, size_bytes=size))
+        except Exception as err:  # noqa: BLE001
+            disc_services.note_provider_failure(disc["id"], err)
+            raise
+        finally:
+            resp.close()
+
+        try:
+            row = store_files.insert_file({
+                "discId": disc["id"],
+                "remoteFileId": stored.remote_file_id,
+                "filename": filename,
+                "path": path,
+                "host": api_key["host"],
+                "mimeType": stored.mime_type or mime,
+                "sizeBytes": int(stored.size_bytes if stored.size_bytes is not None
+                                 else (size if size is not None else reader.bytes_read)),
+                "sha256": hasher.digest_hex(),
+                "visibility": visibility,
+            })
+            store_replicas.insert_replica(
+                file_id=row["id"], disc_id=disc["id"],
+                remote_file_id=stored.remote_file_id,
+                size_bytes=int(row["size_bytes"] or 0),
+                sha256=row["sha256"], state="active")
+        except Exception:  # noqa: BLE001
             try:
                 provider.remove(disc_ref, stored.remote_file_id)
             except Exception:  # noqa: BLE001
