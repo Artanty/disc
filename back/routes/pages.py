@@ -25,3 +25,7 @@ def register(app):
     @app.get("/terms")
     def terms():
         return flask.Response(_page("terms.html"), mimetype="text/html")
+
+    @app.get("/robots.txt")
+    def robots():
+        return flask.Response("User-agent: *\nAllow: /\n", mimetype="text/plain")

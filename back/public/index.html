@@ -42,6 +42,31 @@
     <li><strong>Deleting.</strong> A file is removed from the storage account at the request of the application
     that stored it.</li>
   </ul>
+  <p>Applications authenticate with an API key and call a documented HTTP interface; a small web interface
+  (drag a link or a file onto it, pick where it goes) sits on top of the same API. Typical uses: a place for an
+  application to keep the files it produces, a way to hand a user-uploaded file to one of several storage
+  providers, and a single address to fetch those files back from later.</p>
+
+  <h2>How disc uses Google APIs</h2>
+  <p>When a Google account is connected, disc requests two OAuth permissions from Google:</p>
+  <ul>
+    <li><strong><code>drive.file</code></strong> — create, read and delete <em>only the files disc itself
+    creates or opens</em> in Google Drive. disc cannot see or touch the rest of the account's Drive.</li>
+    <li><strong><code>userinfo.email</code></strong> — the account's email address, used only to tell connected
+    accounts apart.</li>
+  </ul>
+  <p>No other Google APIs are used, and no wider permissions are requested. The email address and the storage
+  quota where Google reports it are used to choose which connected account a new file goes to; files are stored
+  in the account's Drive and returned or deleted on the request of the application that stored them. See the
+  <a href="{{base}}/privacy">privacy policy</a> for exactly what data is collected and how it is handled.
+
+  <h2>Content, AI and safety policy</h2>
+  <p>disc is a storage and retrieval service only. It never analyzes, indexes, summarizes or otherwise processes
+  the contents of the files it stores, and it does not feed them to any machine-learning or AI system.</p>
+  <p>disc does not use, and will not use, Google APIs or the data received from them to generate, create,
+  produce, edit or disseminate AI-generated non-consensual intimate imagery (AI NCII) or any other content that
+  violates Google's policies. This applies to every part of the service and to everyone who uses it, and it is
+  part of the <a href="{{base}}/terms">terms of service</a>.</p>
 
   <h2>Connecting a Google account</h2>
   <p>The operator of this disc service connects Google accounts in a browser. After a sign-in, Google asks for
@@ -61,7 +86,8 @@
   Questions about this service or about the data it holds go to the same address.</p>
 </main>
 <footer>
-  <a href="{{base}}/privacy">Privacy policy</a>
+  <a href="{{base}}/privacy">Privacy policy</a> ·
+  <a href="{{base}}/terms">Terms of service</a>
 </footer>
 </body>
 </html>
