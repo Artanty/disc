@@ -56,7 +56,10 @@ def translate(err, what):
             if message:
                 text = message if isinstance(message, str) else json.dumps(message)
         except Exception:  # noqa: BLE001
-            pass
+            # shards answer plain text, not json — keep their body too or a
+            # 400 from /u is undiagnosable ("HTTP 400" and nothing else)
+            if resp.text:
+                text = resp.text.strip()[:300]
     detail = {"provider": "mailru", "status": status, "message": text[:300]}
     if status in (401, 403) or re.search(r"[Uu]nauthorized|invalid_grant|captcha", text):
         return ProviderError(502, "disc_auth_error",

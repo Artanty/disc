@@ -23,6 +23,9 @@ import config  # noqa: E402
 from errors import HttpError, register_error_handler  # noqa: E402
 
 app = flask.Flask(__name__)
+# openapi feature title override (feat openapi/v2/py) — else info.title falls
+# back to the import name "app" and noy imports it as 'app'.
+app.config["OPENAPI_TITLE"] = "disc@back"
 
 
 @app.after_request
