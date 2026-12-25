@@ -20,6 +20,16 @@ def insert_file(file):
     return row
 
 
+def get_file_on_disc(disc_id, remote_file_id, include_deleted=False):
+    """The live row already occupying a disc slot — same (disc, remote id)
+    backs the unique key, so re-uploads land here."""
+    sql = "SELECT * FROM files WHERE disc_id = %s AND remote_file_id = %s"
+    if not include_deleted:
+        sql += " AND status <> 'deleted'"
+    rows = db.query(sql + " LIMIT 1", (disc_id, remote_file_id))
+    return rows[0] if rows else None
+
+
 def get_file_by_public_id(public_id, include_deleted=False):
     sql = "SELECT * FROM files WHERE public_id = %s "
     if not include_deleted:
@@ -79,6 +89,23 @@ def list_files(filter_):
                     " ORDER BY id DESC LIMIT %s OFFSET %s",
                     tuple(params) + (filter_["limit"], filter_["offset"]))
     return rows, total
+
+
+def overwrite_file(id, fields):
+    """Refresh a live row whose (disc, remote) slot got new provider bytes:
+    revive a tombstone too (undelete) when the caller asks for it."""
+    sets = ["remote_file_id = %s", "filename = %s", "mime_type = %s",
+            "size_bytes = %s", "sha256 = %s", "visibility = %s", "host = %s",
+            "updated_at = NOW()"]
+    params = [fields["remoteFileId"], fields["filename"], fields["mimeType"],
+              fields["sizeBytes"], fields["sha256"], fields["visibility"],
+              fields["host"]]
+    if fields.get("revive"):
+        sets += ["status = 'active'", "deleted_at = NULL"]
+    params.append(id)
+    db.execute("UPDATE files SET " + ", ".join(sets) + " WHERE id = %s",
+               tuple(params))
+    return get_file_by_id(id)
 
 
 def soft_delete_file(id):

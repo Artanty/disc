@@ -206,25 +206,23 @@ def register(app):
             disc_services.note_provider_failure(disc_id, err)
             raise
 
+        # ?overwrites=<publicId>: same logical file, new bytes — replace its
+        # (disc, remote) slot instead of colliding on uq_files_disc_remote
+        overwrites = (flask.request.args.get("overwrites") or "").strip() or None
+        existing = None
+        if overwrites:
+            existing = file_services.get_file_or_throw(overwrites)
+            if existing["disc_id"] != disc["id"]:
+                raise HttpError(409, "invalid_request",
+                                "overwrites must name a file on disc #%d." % disc["id"])
         try:
-            row = store_files.insert_file({
-                "discId": disc["id"],
-                "remoteFileId": stored.remote_file_id,
-                "filename": filename,
-                "path": path,
-                "host": api_key["host"],
-                "mimeType": stored.mime_type or mime,
-                "sizeBytes": int(stored.size_bytes if stored.size_bytes is not None
-                                 else size),
-                "sha256": hasher.digest_hex(),
-                "visibility": visibility,
-            })
-            # the first replica: the file's home pointer, tracked like any other
-            store_replicas.insert_replica(
-                file_id=row["id"], disc_id=disc["id"],
-                remote_file_id=stored.remote_file_id,
-                size_bytes=int(row["size_bytes"] or 0),
-                sha256=row["sha256"], state="active")
+            row, _overwrote = file_services.absorb_provider_upload(
+                disc, stored, filename,
+                size=stored.size_bytes if stored.size_bytes is not None else size,
+                sha256=hasher.digest_hex(), visibility=visibility,
+                host=api_key["host"], existing=existing)
+        except HttpError:
+            raise
         except Exception:  # noqa: BLE001
             # the provider now holds bytes nobody tracks — take them back
             try:
@@ -232,7 +230,6 @@ def register(app):
             except Exception:  # noqa: BLE001
                 pass
             raise
-        store_discs.bump_disc_used_bytes(disc["id"], int(row["size_bytes"]))
         store_events.log_event("upload", True, disc_id=disc["id"], file_id=row["id"],
                                api_key_id=api_key["id"], message=row["filename"])
         return flask.jsonify({"file": file_services.file_json(row, config.API_PREFIX)}), 201
@@ -324,30 +321,20 @@ def register(app):
             resp.close()
 
         try:
-            row = store_files.insert_file({
-                "discId": disc["id"],
-                "remoteFileId": stored.remote_file_id,
-                "filename": filename,
-                "path": path,
-                "host": api_key["host"],
-                "mimeType": stored.mime_type or mime,
-                "sizeBytes": int(stored.size_bytes if stored.size_bytes is not None
-                                 else (size if size is not None else reader.bytes_read)),
-                "sha256": hasher.digest_hex(),
-                "visibility": visibility,
-            })
-            store_replicas.insert_replica(
-                file_id=row["id"], disc_id=disc["id"],
-                remote_file_id=stored.remote_file_id,
-                size_bytes=int(row["size_bytes"] or 0),
-                sha256=row["sha256"], state="active")
+            row, _overwrote = file_services.absorb_provider_upload(
+                disc, stored, filename,
+                size=stored.size_bytes if stored.size_bytes is not None
+                else (size if size is not None else reader.bytes_read),
+                sha256=hasher.digest_hex(), visibility=visibility,
+                host=api_key["host"])
+        except HttpError:
+            raise
         except Exception:  # noqa: BLE001
             try:
                 provider.remove(disc_ref, stored.remote_file_id)
             except Exception:  # noqa: BLE001
                 pass
             raise
-        store_discs.bump_disc_used_bytes(disc["id"], int(row["size_bytes"]))
         store_events.log_event("upload", True, disc_id=disc["id"], file_id=row["id"],
                                api_key_id=api_key["id"], message=row["filename"])
         return flask.jsonify({"file": file_services.file_json(row, config.API_PREFIX)}), 201

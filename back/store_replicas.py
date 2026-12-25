@@ -13,6 +13,23 @@ def insert_replica(file_id, disc_id, remote_file_id, size_bytes=0,
     return replica_id
 
 
+def upsert_replica(file_id, disc_id, remote_file_id, size_bytes=0,
+                   sha256=None, state="active"):
+    """Idempotent replica row for a (file, disc) pair — an overwritten
+    upload refreshes the row instead of stacking a duplicate."""
+    db.execute(
+        "UPDATE file_replicas SET remote_file_id = %s, size_bytes = %s, "
+        "sha256 = %s, state = %s WHERE file_id = %s AND disc_id = %s",
+        (remote_file_id, size_bytes, sha256, state, file_id, disc_id))
+    existing = db.query("SELECT id FROM file_replicas "
+                        "WHERE file_id = %s AND disc_id = %s LIMIT 1",
+                        (file_id, disc_id))
+    if existing:
+        return existing[0]["id"]
+    return insert_replica(file_id, disc_id, remote_file_id,
+                          size_bytes=size_bytes, sha256=sha256, state=state)
+
+
 def get_replica(replica_id):
     rows = db.query("SELECT * FROM file_replicas WHERE id = %s LIMIT 1", (replica_id,))
     return rows[0] if rows else None

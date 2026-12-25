@@ -36,6 +36,9 @@ _TIMEOUT = 30
 _MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
 # download servers 404 for non-rclone User-Agents (found live) — keep the rclone UA
 _UA = "rclone/v1.71.2"
+# upload shards refuse PUT bodies below this ("request body too short" —
+# live-probed: 17 bytes fails, 32 passes)
+_MIN_UPLOAD_BYTES = 32
 
 _OP_ADD_FILE = 103
 _OP_CREATE_FOLDER = 106
@@ -224,16 +227,27 @@ class MailruCloudProvider(StorageProvider):
             if not piece:
                 break
             chunks.append(piece)
-        data = b"".join(chunks)
+            data = b"".join(chunks)
+        # the shard PUT rejects bodies under ~32 bytes ("request body too
+        # short", live-probed: 17 fails, 32 passes). Pad so the upload itself
+        # succeeds, then report honestly — the file is too small for Mail.ru.
+        padded = len(data) < _MIN_UPLOAD_BYTES
         try:
+            payload = data + b"\x00" * (_MIN_UPLOAD_BYTES - len(data)) if padded else data
             shard = self._dispatcher(disc, "/u")
             r = requests.put(shard, params={"client_id": self.client_id,
                                             "token": self._access_token(disc)},
-                             data=data, headers={"User-Agent": _UA,
-                                                 "Accept": "*/*"},
+                             data=payload, headers={"User-Agent": _UA,
+                                                    "Accept": "*/*"},
                              timeout=300)
             if r.status_code not in (200, 201):
                 raise _HttpRespError(r)
+            if padded:
+                # honest refusal — the bytes never got registered (addFile
+                # below is what makes a path point at them)
+                raise ProviderError(400, "file_too_small",
+                                    "Mail.ru Cloud rejects files smaller "
+                                    "than %d bytes." % _MIN_UPLOAD_BYTES)
             mr_hash_hex = r.text.strip().split()[0] if r.text.strip() else ""
             mr_hash = bytes.fromhex(mr_hash_hex)
             if len(mr_hash) != 20:
