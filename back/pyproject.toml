@@ -1,4 +1,4 @@
 [project]
 name = "disc-back"
-version = "3.0.15"
+version = "3.0.16"
 description = "disc storage API — python rewrite for Timeweb VH (Passenger)"

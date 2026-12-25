@@ -93,4 +93,8 @@ def register_error_handler(app):
                 "message": "Request body is not valid JSON.",
             }), 400
         print("[disc] unhandled error", repr(err), file=sys.stderr)
-        return flask.jsonify({"error": "internal_error", "message": "Internal server error."}), 500
+        # VH stderr is panel-only; surface the class + short text so prod
+        # crashes are diagnosable from the response (no args/secrets)
+        return flask.jsonify({"error": "internal_error", "message": "Internal server error.",
+                              "details": {"exception": type(err).__name__,
+                                          "text": str(err)[:200]}}), 500
