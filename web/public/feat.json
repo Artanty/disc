@@ -1,0 +1,43 @@
+{
+  "features": [
+    {
+      "slot": "app-init",
+      "id": "wake-up",
+      "element": "wake-server",
+      "baseUrl": "https://feat.twc1.net",
+      "version": "v4",
+      "namespace": "js-web",
+      "attrs": { "manual": "true" }
+    },
+    {
+      "slot": "app-infra",
+      "id": "bus",
+      "baseUrl": "https://feat.twc1.net",
+      "version": "v1",
+      "namespace": "js-web"
+    },
+    {
+      "slot": "app-infra",
+      "id": "global-loading",
+      "baseUrl": "https://feat.twc1.net",
+      "version": "v1",
+      "namespace": "js-web"
+    },
+    {
+      "slot": "app-infra",
+      "id": "http-gate",
+      "baseUrl": "https://feat.twc1.net",
+      "version": "v2",
+      "namespace": "js-web"
+    },
+    {
+      "slot": "app-version",
+      "id": "version-display",
+      "element": "deploy-info",
+      "baseUrl": "https://feat.twc1.net",
+      "version": "v5",
+      "namespace": "js-web",
+      "attrs": { "manifest": "https://feat.twc1.net/manifest.json" }
+    }
+  ]
+}

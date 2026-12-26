@@ -1,0 +1,18 @@
+{
+  "//": "Static sanity check only (npm run check): the bundler cannot see use-before-declaration, misspelled identifiers or unknown imports. Type noise is not the goal, so only those diagnostics are reported (see tools/check.mjs).",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "preserve",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "skipLibCheck": true,
+    "strict": false,
+    "noImplicitAny": false,
+  },
+  "include": ["src", "tools", "test"]
+}
