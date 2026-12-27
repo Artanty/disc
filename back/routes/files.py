@@ -291,6 +291,18 @@ def register(app):
             filename = os.path.basename(parsed.path) or parsed.netloc
         filename = file_services.sanitize_filename(filename)
 
+        # dragged images often live at extension-less URLs (.../wikipedia-logo);
+        # the fetched Content-Type knows better — graft an extension on so the
+        # file is recognized (and previewed) as what it actually is
+        if "." not in filename:
+            import mimetypes
+            ext = mimetypes.guess_extension(mime)
+            if ext:
+                # guess_extension gives image/jpegs '.jpe' — prefer '.jpg'
+                if ext == ".jpe":
+                    ext = ".jpg"
+                filename = file_services.sanitize_filename(filename + ext)
+
         # the stream never lands on our disk: router picks a disc for the
         # advertised size (unknown -> 0, the quota check just degrades) and
         # the HashingSink hashes bytes on their way to the provider
