@@ -28,4 +28,20 @@ def register(app):
 
     @app.get("/robots.txt")
     def robots():
-        return flask.Response("User-agent: *\nAllow: /\n", mimetype="text/plain")
+        return flask.Response(
+            "User-agent: *\nAllow: /\nSitemap: https://disc-ror-gdapi.website/sitemap.xml\n",
+            mimetype="text/plain",
+        )
+
+    @app.get("/sitemap.xml")
+    def sitemap():
+        base = "https://disc-ror-gdapi.website"
+        urls = "".join(
+            f"  <url><loc>{base}{p}</loc></url>\n" for p in ("/", "/privacy", "/terms")
+        )
+        body = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            f"{urls}</urlset>\n"
+        )
+        return flask.Response(body, mimetype="application/xml")

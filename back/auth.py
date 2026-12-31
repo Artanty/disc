@@ -126,7 +126,7 @@ def gate():
     read = method in ("GET", "HEAD")
 
     # public pages
-    if path in ("/", "/privacy", "/terms", "/robots.txt") and read:
+    if path in ("/", "/privacy", "/terms", "/robots.txt", "/sitemap.xml") and read:
         return None
     # feat features (public by contract)
     if path in _FEAT_PUBLIC_PATHS and read:
